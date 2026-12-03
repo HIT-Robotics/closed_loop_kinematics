@@ -1,6 +1,6 @@
 # closed_loop_kinematics (`clk`)
 
-A MoveIt 2 `kinematics::KinematicsBase` plugin for closed-loop (parallel) robots defined with ARDF `<constraint>` elements, backed by [`robot_model`](../robot_model).
+A MoveIt 2 `kinematics::KinematicsBase` plugin for closed-loop (parallel) robots defined with ARDF `<constraint>` elements, backed by [`robot_model`](https://github.com/HIT-Robotics/robot_model).
 
 ## Overview
 
