@@ -1,0 +1,9 @@
+<library path="closed_loop_kinematics">
+  <class name="clk/ClosedLoopKinematicsPlugin"
+         type="clk::ClosedLoopKinematicsPlugin"
+         base_class_type="kinematics::KinematicsBase">
+    <description>
+      Closed-loop kinematics (CLK) plugin for MoveIt 2 backed by robot_model (Pinocchio + Levenberg-Marquardt).
+    </description>
+  </class>
+</library>

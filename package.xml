@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>closed_loop_kinematics</name>
+  <version>0.1.0</version>
+  <description>MoveIt 2 KinematicsBase plugin (CLK) for closed-loop robots using robot_model.</description>
+  <maintainer email="fabian.finkbeiner@hs-heilbronn.de">fabian.finkbeiner</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>eigen</depend>
+  <depend>geometry_msgs</depend>
+  <depend>moveit_core</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>robot_model</depend>
+  <depend>std_msgs</depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <moveit_core plugin="${prefix}/closed_loop_kinematics_plugin_description.xml"/>
+  </export>
+</package>
