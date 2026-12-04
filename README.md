@@ -9,8 +9,8 @@ Standard MoveIt kinematics plugins (such as `KDLKinematicsPlugin`) assume an ope
 1. Reading the raw `robot_description` XML parameter directly so `<constraint>` tags are preserved.
 2. Solving **Forward Kinematics (`getPositionFK`)** after projecting the full mechanism onto the closed-loop manifold via `robot_model::levenbergMarquardt`.
 3. Solving **Inverse Kinematics (`getPositionIK` / `searchPositionIK`)** via a fast two-stage pipeline:
-   - **Stage 1:** Open-chain pose IK using MoveIt's `kdl_kinematics_plugin/KDLKinematicsPlugin` (loaded via `pluginlib`).
-   - **Stage 2:** A single `robot_model::levenbergMarquardt` call to close all `<constraint>` loops and compute the actuated/passive joint angles, followed by `isStateValid` limit checking.
+   - **Stage 1:** Serial-chain pose IK using `robot_model::inverseKinematics` (which also returns the chain's `ee_mask`).
+   - **Stage 2:** A single `robot_model::levenbergMarquardt(..., ee_mask, ...)` call to close all `<constraint>` loops and compute the actuated/passive joint angles, followed by `isStateValid` limit checking.
 
 ## Build
 
@@ -39,7 +39,9 @@ These parameters can be set on the node (e.g. `move_group` / `rviz2`) to tune so
 
 | Parameter | Default | Description |
 |---|---|---|
-| `ee_group_name` | `group_name` | MoveIt group name for the open `EE` serial chain passed to KDL. |
+| `ik_tolerance` | `1e-5` | Task-space `SE(3)` pose error norm tolerance for `inverseKinematics`. |
+| `ik_damping` | `1e-6` | Initial damping passed to `robot_model::inverseKinematics`. |
+| `max_ik_iterations` | `100` | Maximum iterations for `robot_model::inverseKinematics`. |
 | `constraint_tolerance` | `1e-6` | Loop-closure residual tolerance passed to `levenbergMarquardt`. |
 | `max_lm_iterations` | `100` | Maximum Levenberg–Marquardt iterations for loop closure. |
 | `max_step_line_search` | `10` | Line-search steps passed to `levenbergMarquardt`. |

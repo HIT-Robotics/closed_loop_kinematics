@@ -35,6 +35,7 @@ namespace clk
  * @brief MoveIt 2 KinematicsBase plugin for closed-loop robots.
  *
  * Uses KDLKinematicsPlugin for Stage 1 open-chain EE pose IK and
+ * Uses robot_model::inverseKinematics for Stage 1 serial-chain pose IK and
  * robot_model::levenbergMarquardt for Stage 2 loop closure and limit checks.
  */
 class ClosedLoopKinematicsPlugin : public kinematics::KinematicsBase
@@ -44,6 +45,7 @@ public:
   ~ClosedLoopKinematicsPlugin() override = default;
 
   /// Initialize KDLKinematicsPlugin, robot_model::RobotModel, and solver parameters.
+  /// Initialize robot_model::RobotModel, joint masks, and solver parameters.
   bool initialize(
     const rclcpp::Node::SharedPtr& node,
     const moveit::core::RobotModel& robot_model,
@@ -101,6 +103,7 @@ public:
     const kinematics::KinematicsQueryOptions& options = kinematics::KinematicsQueryOptions()) const override;
 
   /// Compute FK for @p link_names (directly via KDL for EE groups, or after LM closure).
+  /// Compute FK for @p link_names after closing all loop constraints.
   bool getPositionFK(
     const std::vector<std::string>& link_names,
     const std::vector<double>& joint_angles,
@@ -120,6 +123,7 @@ private:
     double search_discretization);
 
   /// Build robot_model::RobotModel, joint filter matrices, and nominal closed-loop seed.
+  /// Build robot_model::RobotModel, group filter matrix, and nominal closed-loop seed.
   bool initRobotModel(const std::string& urdf_xml);
 
   /// Stage 2 callback: close loops with LM, verify limits/consistency, and forward callback.
@@ -153,6 +157,11 @@ private:
   Eigen::MatrixXd F_ee_;                        ///< Filter matrix selecting KDL EE joints from q.
   Eigen::VectorXd nominal_state_;
 
+  pinocchio::FrameIndex base_frame_id_ = 0;
+
+  double ik_tol_ = 1e-5;
+  double ik_damping_ = 1e-6;
+  int max_ik_iterations_ = 100;
   double constraint_tol_ = 1e-6;
   int max_lm_iterations_ = 100;
   int max_step_line_search_ = 10;
@@ -160,6 +169,7 @@ private:
   std::unique_ptr<pluginlib::ClassLoader<kinematics::KinematicsBase>> kdl_loader_;
   std::shared_ptr<kinematics::KinematicsBase> kdl_solver_;
 
+  /// Guards clk_model_ because KinematicsBase methods are const and may run concurrently.
   mutable std::mutex model_mutex_;
   mutable std::unique_ptr<robot_model::RobotModel> clk_model_;
 };

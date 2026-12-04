@@ -3,8 +3,10 @@
 #include <chrono>
 #include <cmath>
 
+#include <pinocchio/math/rpy.hpp>
 #include <pluginlib/class_list_macros.hpp>
 #include <robot_model/kinematics/levenberg_marquardt.hpp>
+#include <robot_model/kinematics/serial_chain_kinematics.hpp>
 #include <std_msgs/msg/string.hpp>
 
 namespace clk
@@ -60,39 +62,45 @@ std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node)
   }
   return {};
 }
-}  // namespace
 
-bool ClosedLoopKinematicsPlugin::initKdlSolver(
-  const rclcpp::Node::SharedPtr& node,
-  const moveit::core::RobotModel& robot_model,
-  const std::string& ee_group_name,
-  const std::string& base_frame,
-  const std::vector<std::string>& tip_frames,
-  double search_discretization)
+geometry_msgs::msg::Pose se3ToPoseMsg(const pinocchio::SE3& se3)
 {
-  try {
-    kdl_loader_ = std::make_unique<pluginlib::ClassLoader<kinematics::KinematicsBase>>(
-      "moveit_core", "kinematics::KinematicsBase");
-    kdl_solver_ = kdl_loader_->createSharedInstance("kdl_kinematics_plugin/KDLKinematicsPlugin");
-    return kdl_solver_->initialize(
-      node, robot_model, ee_group_name, base_frame, tip_frames, search_discretization);
-  } catch (const std::exception& e) {
-    RCLCPP_ERROR(getLogger(), "Failed to initialize KDLKinematicsPlugin: %s", e.what());
-    return false;
-  }
+  const Eigen::Quaterniond quat(se3.rotation());
+  geometry_msgs::msg::Pose pose;
+  pose.position.x = se3.translation().x();
+  pose.position.y = se3.translation().y();
+  pose.position.z = se3.translation().z();
+  pose.orientation.x = quat.x();
+  pose.orientation.y = quat.y();
+  pose.orientation.z = quat.z();
+  pose.orientation.w = quat.w();
+  return pose;
 }
+
+pinocchio::SE3 poseMsgToSe3(const geometry_msgs::msg::Pose& pose)
+{
+  const Eigen::Quaterniond quat(
+    pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z);
+  return pinocchio::SE3(
+    quat.normalized().toRotationMatrix(),
+    Eigen::Vector3d(pose.position.x, pose.position.y, pose.position.z));
+}
+}  // namespace
 
 bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
 {
-  // Precompute filter matrices for fast read/write between std::vector and Pinocchio q.
   try {
     clk_model_ = std::make_unique<robot_model::RobotModel>(urdf_xml, true);
+    const auto& pin_model = clk_model_->getModel();
+    if (!pin_model.existFrame(base_frame_) || !pin_model.existFrame(tip_frames_[0])) {
+      RCLCPP_ERROR(
+        getLogger(), "Base ('%s') or tip ('%s') frame not found in Pinocchio model",
+        base_frame_.c_str(), tip_frames_[0].c_str());
+      return false;
+    }
+    base_frame_id_ = pin_model.getFrameId(base_frame_);
     group_mask_ = clk_model_->getJoints().getMask(joint_names_);
     F_group_ = robot_model::maskToFilterMatrix(group_mask_);
-    F_ee_ = same_group_as_ee_
-      ? F_group_
-      : robot_model::maskToFilterMatrix(
-          clk_model_->getJoints().getMask(kdl_solver_->getJointNames()));
   } catch (const std::exception& e) {
     RCLCPP_ERROR(getLogger(), "Failed to initialize robot_model: %s", e.what());
     return false;
@@ -134,17 +142,14 @@ bool ClosedLoopKinematicsPlugin::initialize(
     return false;
   }
 
-  std::string ee_group_name = group_name_;
-  getParam(node, "ee_group_name", ee_group_name, group_name_);
-  same_group_as_ee_ = (ee_group_name == group_name_);
+  getParam(node, "ik_tolerance", ik_tol_, 1e-5);
+  getParam(node, "ik_damping", ik_damping_, 1e-6);
+  getParam(node, "max_ik_iterations", max_ik_iterations_, 100);
   getParam(node, "constraint_tolerance", constraint_tol_, 1e-6);
   getParam(node, "max_lm_iterations", max_lm_iterations_, 100);
   getParam(node, "max_step_line_search", max_step_line_search_, 10);
 
-  if (!initKdlSolver(
-        node, robot_model, ee_group_name, base_frame, tip_frames, search_discretization) ||
-      !initRobotModel(urdf_xml))
-  {
+  if (!initRobotModel(urdf_xml)) {
     return false;
   }
 
@@ -199,50 +204,15 @@ bool ClosedLoopKinematicsPlugin::searchPositionIK(
     solution_callback, error_code, options);
 }
 
-void ClosedLoopKinematicsPlugin::validateClosedLoopIK(
-  Eigen::VectorXd& q,
-  const geometry_msgs::msg::Pose& ik_pose,
-  const std::vector<double>& ee_sol,
-  const std::vector<double>& ik_seed_state,
-  const std::vector<double>& consistency_limits,
-  const IKCallbackFn& solution_callback,
-  std::vector<double>& solution,
-  moveit_msgs::msg::MoveItErrorCodes& error_code) const
-{
-  // Write Stage 1 KDL EE solution into q, then close parallel loops via LM.
-  writeMasked(q, F_ee_, ee_sol);
-  auto [q_closed, closed_ok] = robot_model::levenbergMarquardt(
-    *clk_model_, robot_model::CoordinateType::EE, &q,
-    constraint_tol_, max_lm_iterations_, max_step_line_search_);
-  if (!closed_ok || !clk_model_->isStateValid(&q_closed)) {
-    error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
-    return;
-  }
-
-  // Extract the MoveIt planning group's joints and enforce consistency limits.
-  solution = readMasked(q_closed, F_group_);
-  for (size_t i = 0; i < consistency_limits.size(); ++i) {
-    if (std::abs(solution[i] - ik_seed_state[i]) > consistency_limits[i]) {
-      error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
-      return;
-    }
-  }
-
-  error_code.val = moveit_msgs::msg::MoveItErrorCodes::SUCCESS;
-  if (solution_callback) {
-    solution_callback(ik_pose, solution, error_code);
-  }
-}
-
 bool ClosedLoopKinematicsPlugin::solveIK(
   const geometry_msgs::msg::Pose& ik_pose,
   const std::vector<double>& ik_seed_state,
-  double timeout,
+  double /*timeout*/,
   const std::vector<double>& consistency_limits,
   std::vector<double>& solution,
   const IKCallbackFn& solution_callback,
   moveit_msgs::msg::MoveItErrorCodes& error_code,
-  const kinematics::KinematicsQueryOptions& options) const
+  const kinematics::KinematicsQueryOptions& /*options*/) const
 {
   if (!initialized_ || ik_seed_state.size() != joint_names_.size() ||
       (!consistency_limits.empty() && consistency_limits.size() != joint_names_.size()))
@@ -255,16 +225,44 @@ bool ClosedLoopKinematicsPlugin::solveIK(
   Eigen::VectorXd q = nominal_state_;
   writeMasked(q, F_group_, ik_seed_state);
   q = clk_model_->normalizeRotationalJoints(q);
+  clk_model_->updateData(q);
 
-  // KDL solves Stage 1 (open-chain EE); the callback runs Stage 2 (LM + limits)
-  // so KDL automatically retries other seeds if a branch fails Stage 2.
-  std::vector<double> ee_sol;
-  const IKCallbackFn cb = [&](const auto& pose, const auto& sol, auto& err) {
-    validateClosedLoopIK(
-      q, pose, sol, ik_seed_state, consistency_limits, solution_callback, solution, err);
-  };
-  return kdl_solver_->searchPositionIK(
-    ik_pose, readMasked(q, F_ee_), timeout, ee_sol, cb, error_code, options);
+  // Express ik_pose (given in base_frame_) in Pinocchio's world frame as 6D [x, y, z, r, p, y].
+  const pinocchio::SE3 T_world_tip =
+    clk_model_->getData().oMf[base_frame_id_] * poseMsgToSe3(ik_pose);
+  Eigen::VectorXd target_pose(6);
+  target_pose << T_world_tip.translation(), pinocchio::rpy::matrixToRpy(T_world_tip.rotation());
+
+  // Stage 1: Serial-chain pose IK via robot_model::inverseKinematics.
+  auto [q_ee, ee_mask, ik_ok] = robot_model::inverseKinematics(
+    *clk_model_, tip_frames_[0], target_pose, &q, ik_tol_, max_ik_iterations_, ik_damping_);
+  if (!ik_ok) {
+    error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
+    return false;
+  }
+
+  // Stage 2: Hold the solved serial-chain joints fixed (ee_mask) and close all loops via LM.
+  auto [q_closed, closed_ok] = robot_model::levenbergMarquardt(
+    *clk_model_, ee_mask, &q_ee, constraint_tol_, max_lm_iterations_, max_step_line_search_);
+  if (!closed_ok || !clk_model_->isStateValid(&q_closed)) {
+    error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
+    return false;
+  }
+
+  solution = readMasked(q_closed, F_group_);
+  for (size_t i = 0; i < consistency_limits.size(); ++i) {
+    if (std::abs(solution[i] - ik_seed_state[i]) > consistency_limits[i]) {
+      error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
+      return false;
+    }
+  }
+
+  error_code.val = moveit_msgs::msg::MoveItErrorCodes::SUCCESS;
+  if (solution_callback) {
+    solution_callback(ik_pose, solution, error_code);
+    return error_code.val == moveit_msgs::msg::MoveItErrorCodes::SUCCESS;
+  }
+  return true;
 }
 
 bool ClosedLoopKinematicsPlugin::getPositionFK(
@@ -276,19 +274,31 @@ bool ClosedLoopKinematicsPlugin::getPositionFK(
     return false;
   }
 
-  // Fast path: EE group already forms an open serial chain to tip_frames_.
-  if (same_group_as_ee_) {
-    return kdl_solver_->getPositionFK(link_names, joint_angles, poses);
-  }
-
-  // General path: close loops from group joints first, then evaluate FK via KDL.
   std::lock_guard<std::mutex> lock(model_mutex_);
   Eigen::VectorXd q = nominal_state_;
   writeMasked(q, F_group_, joint_angles);
 
   auto [q_closed, ok] = robot_model::levenbergMarquardt(
     *clk_model_, group_mask_, &q, constraint_tol_, max_lm_iterations_, max_step_line_search_);
-  return ok && kdl_solver_->getPositionFK(link_names, readMasked(q_closed, F_ee_), poses);
+  if (!ok) {
+    return false;
+  }
+
+  clk_model_->updateData(q_closed);
+  const auto& pin_model = clk_model_->getModel();
+  const pinocchio::SE3& T_world_base = clk_model_->getData().oMf[base_frame_id_];
+
+  poses.clear();
+  poses.reserve(link_names.size());
+  for (const auto& link_name : link_names) {
+    if (!pin_model.existFrame(link_name)) {
+      return false;
+    }
+    const pinocchio::SE3 T = T_world_base.actInv(
+      clk_model_->getData().oMf[pin_model.getFrameId(link_name)]);
+    poses.push_back(se3ToPoseMsg(T));
+  }
+  return true;
 }
 
 }  // namespace clk
