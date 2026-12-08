@@ -109,7 +109,7 @@ bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
   // Compute a valid closed-loop seed for passive joints during FK/IK.
   auto [valid_state, ok] = robot_model::calcValidMotionState(
     *clk_model_, robot_model::RobotConfiguration::LOWER,
-    constraint_tol_, max_lm_iterations_, max_step_line_search_);
+    constraint_tol_, max_lm_iterations_);
   nominal_state_ = ok ? valid_state : clk_model_->neutralMotionConfiguration();
   return true;
 }
@@ -146,8 +146,8 @@ bool ClosedLoopKinematicsPlugin::initialize(
   getParam(node, "ik_damping", ik_damping_, 1e-6);
   getParam(node, "max_ik_iterations", max_ik_iterations_, 100);
   getParam(node, "constraint_tolerance", constraint_tol_, 1e-6);
+  getParam(node, "lm_damping", lm_damping_, 1e-6);
   getParam(node, "max_lm_iterations", max_lm_iterations_, 100);
-  getParam(node, "max_step_line_search", max_step_line_search_, 10);
 
   if (!initRobotModel(urdf_xml)) {
     return false;
@@ -241,9 +241,9 @@ bool ClosedLoopKinematicsPlugin::solveIK(
     return false;
   }
 
-  // Stage 2: Hold the solved serial-chain joints fixed (ee_mask) and close all loops via LM.
-  auto [q_closed, closed_ok] = robot_model::levenbergMarquardt(
-    *clk_model_, ee_mask, &q_ee, constraint_tol_, max_lm_iterations_, max_step_line_search_);
+  // Stage 2: Hold the solved serial-chain joints fixed (ee_mask) and close all loops via solveConstraints.
+  auto [q_closed, closed_ok] = robot_model::solveConstraints(
+    *clk_model_, ee_mask, &q_ee, constraint_tol_, max_lm_iterations_, lm_damping_);
   if (!closed_ok || !clk_model_->isStateValid(&q_closed)) {
     error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
     return false;
@@ -278,8 +278,8 @@ bool ClosedLoopKinematicsPlugin::getPositionFK(
   Eigen::VectorXd q = nominal_state_;
   writeMasked(q, F_group_, joint_angles);
 
-  auto [q_closed, ok] = robot_model::levenbergMarquardt(
-    *clk_model_, group_mask_, &q, constraint_tol_, max_lm_iterations_, max_step_line_search_);
+  auto [q_closed, ok] = robot_model::solveConstraints(
+    *clk_model_, group_mask_, &q, constraint_tol_, max_lm_iterations_, lm_damping_);
   if (!ok) {
     return false;
   }

@@ -36,7 +36,7 @@ namespace clk
  *
  * Uses KDLKinematicsPlugin for Stage 1 open-chain EE pose IK and
  * Uses robot_model::inverseKinematics for Stage 1 serial-chain pose IK and
- * robot_model::levenbergMarquardt for Stage 2 loop closure and limit checks.
+ * robot_model::solveConstraints for Stage 2 loop closure and limit checks.
  */
 class ClosedLoopKinematicsPlugin : public kinematics::KinematicsBase
 {
@@ -163,8 +163,8 @@ private:
   double ik_damping_ = 1e-6;
   int max_ik_iterations_ = 100;
   double constraint_tol_ = 1e-6;
+  double lm_damping_ = 1e-6;
   int max_lm_iterations_ = 100;
-  int max_step_line_search_ = 10;
 
   std::unique_ptr<pluginlib::ClassLoader<kinematics::KinematicsBase>> kdl_loader_;
   std::shared_ptr<kinematics::KinematicsBase> kdl_solver_;

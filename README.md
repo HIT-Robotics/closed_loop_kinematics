@@ -7,10 +7,10 @@ A MoveIt 2 `kinematics::KinematicsBase` plugin for closed-loop (parallel) robots
 Standard MoveIt kinematics plugins (such as `KDLKinematicsPlugin`) assume an open serial kinematic chain and cannot evaluate loop-closure constraints or passive joint limits. `clk/ClosedLoopKinematicsPlugin` bridges MoveIt 2 and `robot_model` by:
 
 1. Reading the raw `robot_description` XML parameter directly so `<constraint>` tags are preserved.
-2. Solving **Forward Kinematics (`getPositionFK`)** after projecting the full mechanism onto the closed-loop manifold via `robot_model::levenbergMarquardt`.
+2. Solving **Forward Kinematics (`getPositionFK`)** after projecting the full mechanism onto the closed-loop manifold via `robot_model::solveConstraints`.
 3. Solving **Inverse Kinematics (`getPositionIK` / `searchPositionIK`)** via a fast two-stage pipeline:
    - **Stage 1:** Serial-chain pose IK using `robot_model::inverseKinematics` (which also returns the chain's `ee_mask`).
-   - **Stage 2:** A single `robot_model::levenbergMarquardt(..., ee_mask, ...)` call to close all `<constraint>` loops and compute the actuated/passive joint angles, followed by `isStateValid` limit checking.
+   - **Stage 2:** A single `robot_model::solveConstraints(..., ee_mask, ...)` call to close all `<constraint>` loops and compute the actuated/passive joint angles, followed by `isStateValid` limit checking.
 
 ## Build
 
@@ -42,9 +42,9 @@ These parameters can be set on the node (e.g. `move_group` / `rviz2`) to tune so
 | `ik_tolerance` | `1e-5` | Task-space `SE(3)` pose error norm tolerance for `inverseKinematics`. |
 | `ik_damping` | `1e-6` | Initial damping passed to `robot_model::inverseKinematics`. |
 | `max_ik_iterations` | `100` | Maximum iterations for `robot_model::inverseKinematics`. |
-| `constraint_tolerance` | `1e-6` | Loop-closure residual tolerance passed to `levenbergMarquardt`. |
+| `constraint_tolerance` | `1e-6` | Loop-closure residual tolerance passed to `solveConstraints`. |
+| `lm_damping` | `1e-6` | Initial damping passed to `solveConstraints`. |
 | `max_lm_iterations` | `100` | Maximum Levenberg–Marquardt iterations for loop closure. |
-| `max_step_line_search` | `10` | Line-search steps passed to `levenbergMarquardt`. |
 
 ## Scope & Limitations
 
