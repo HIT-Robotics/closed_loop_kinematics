@@ -32,6 +32,7 @@ find_package(std_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/closed_loop_kinematics_plugin.cpp
+  src/close_loop_trajectory_adapter.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
