@@ -3,7 +3,14 @@
          type="clk::ClosedLoopKinematicsPlugin"
          base_class_type="kinematics::KinematicsBase">
     <description>
-      Closed-loop kinematics (CLK) plugin for MoveIt 2 backed by robot_model (Pinocchio + Levenberg-Marquardt).
+      Closed-loop kinematics (CLK) plugin for MoveIt 2 backed by robot_model.
+    </description>
+  </class>
+  <class name="clk/CloseLoopTrajectoryAdapter"
+         type="clk::CloseLoopTrajectoryAdapter"
+         base_class_type="planning_interface::PlanningResponseAdapter">
+    <description>
+      Populates passive and actuated closed-loop joint angles on planned trajectories for RViz preview and collision checking.
     </description>
   </class>
 </library>

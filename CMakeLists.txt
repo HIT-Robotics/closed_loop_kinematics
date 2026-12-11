@@ -29,10 +29,10 @@ find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(robot_model REQUIRED)
 find_package(std_msgs REQUIRED)
-find_package(tf2_eigen REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/closed_loop_kinematics_plugin.cpp
+  src/close_loop_trajectory_adapter.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
@@ -48,7 +48,6 @@ ament_target_dependencies(${PROJECT_NAME}
   rclcpp
   robot_model
   std_msgs
-  tf2_eigen
 )
 
 pluginlib_export_plugin_description_file(moveit_core closed_loop_kinematics_plugin_description.xml)
@@ -76,7 +75,6 @@ ament_export_dependencies(
   pluginlib
   rclcpp
   robot_model
-  tf2_eigen
 )
 
 if(BUILD_TESTING)
