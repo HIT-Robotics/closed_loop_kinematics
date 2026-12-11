@@ -74,20 +74,26 @@ void CloseLoopTrajectoryAdapter::adapt(
   if (!jmg) {
     return;
   }
-  const auto& group_joints = jmg->getActiveJointModelNames();
-  const Eigen::VectorXi group_mask = clk_model_->getJoints().getMask(group_joints);
+  std::vector<std::string> fixed_joints;
+  const auto& active_joint_models = jmg->getActiveJointModels();
+  fixed_joints.reserve(active_joint_models.size());
+  for (const auto* jm : active_joint_models) {
+    if (!jm->isPassive() && pin_model.existJointName(jm->getName())) {
+      const auto jid = pin_model.getJointId(jm->getName());
+      if (pin_model.joints[jid].nv() == 1) {
+        fixed_joints.push_back(jm->getName());
+      }
+    }
+  }
+  const Eigen::VectorXi group_mask = clk_model_->getJoints().getMask(fixed_joints);
 
   Eigen::VectorXd q = nominal_state_;
   for (std::size_t wp_idx = 0; wp_idx < traj->getWayPointCount(); ++wp_idx) {
     moveit::core::RobotState& wp = *traj->getWayPointPtr(wp_idx);
 
-    for (const auto& jname : group_joints) {
-      if (pin_model.existJointName(jname)) {
-        const auto jid = pin_model.getJointId(jname);
-        if (pin_model.joints[jid].nv() == 1) {
-          q(pin_model.joints[jid].idx_v()) = wp.getVariablePosition(jname);
-        }
-      }
+    for (const auto& jname : fixed_joints) {
+      const auto jid = pin_model.getJointId(jname);
+      q(pin_model.joints[jid].idx_v()) = wp.getVariablePosition(jname);
     }
 
     auto [q_closed, closed_ok] = robot_model::solveConstraints(
@@ -97,7 +103,8 @@ void CloseLoopTrajectoryAdapter::adapt(
         getLogger(),
         "Failed to close loop at waypoint %zu/%zu (h_norm=%.3e, valid=%d)",
         wp_idx + 1, traj->getWayPointCount(),
-        clk_model_->h().norm(), static_cast<int>(clk_model_->isStateValid(&q_closed)));
+        clk_model_->h(&q_closed).norm(),
+        static_cast<int>(clk_model_->isStateValid(&q_closed)));
       res.error_code.val = moveit_msgs::msg::MoveItErrorCodes::INVALID_MOTION_PLAN;
       return;
     }

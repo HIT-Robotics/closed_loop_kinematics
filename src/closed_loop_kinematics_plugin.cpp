@@ -92,10 +92,10 @@ bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
   try {
     clk_model_ = std::make_unique<robot_model::RobotModel>(urdf_xml, true);
     const auto& pin_model = clk_model_->getModel();
-    if (!pin_model.existFrame(base_frame_) || !pin_model.existFrame(tip_frames_[0])) {
+    if (!pin_model.existFrame(base_frame_) || !pin_model.existFrame(tip_link_)) {
       RCLCPP_ERROR(
         getLogger(), "Base ('%s') or tip ('%s') frame not found in Pinocchio model",
-        base_frame_.c_str(), tip_frames_[0].c_str());
+        base_frame_.c_str(), tip_link_.c_str());
       return false;
     }
     base_frame_id_ = pin_model.getFrameId(base_frame_);
@@ -123,13 +123,28 @@ bool ClosedLoopKinematicsPlugin::initialize(
   double search_discretization)
 {
   storeValues(robot_model, group_name, base_frame, tip_frames, search_discretization);
-  const auto* jmg = (tip_frames_.size() == 1) ? robot_model_->getJointModelGroup(group_name_) : nullptr;
+  const auto* jmg = robot_model_->getJointModelGroup(group_name_);
   if (!jmg) {
-    RCLCPP_ERROR(getLogger(), "Invalid group '%s' or tip_frames count", group_name_.c_str());
+    RCLCPP_ERROR(getLogger(), "Invalid group '%s'", group_name_.c_str());
     return false;
   }
   joint_names_ = jmg->getActiveJointModelNames();
   link_names_ = jmg->getLinkModelNames();
+
+  std::string default_tip;
+  if (robot_model_->getSRDF()) {
+    for (const auto& ee : robot_model_->getSRDF()->getEndEffectors()) {
+      if (ee.parent_group_ == group_name_ && !ee.parent_link_.empty()) {
+        default_tip = ee.parent_link_;
+        break;
+      }
+    }
+  }
+  if (default_tip.empty()) {
+    default_tip = "tool0";
+  }
+  getParam(node, "tip_link", tip_link_, default_tip);
+  tip_frames_ = {tip_link_};
 
   // Read raw robot_description XML so ARDF <constraint> tags are preserved.
   std::string urdf_xml;
@@ -154,6 +169,25 @@ bool ClosedLoopKinematicsPlugin::initialize(
   }
 
   initialized_ = true;
+  return true;
+}
+
+bool ClosedLoopKinematicsPlugin::supportsGroup(
+  const moveit::core::JointModelGroup* jmg,
+  std::string* error_text_out) const
+{
+  if (!jmg || jmg->getActiveJointModelNames().empty()) {
+    if (error_text_out) {
+      *error_text_out = "JointModelGroup has no active joints";
+    }
+    return false;
+  }
+  if (jmg->isChain()) {
+    if (error_text_out) {
+      *error_text_out = "This plugin only supports non-chain closed-loop joint groups";
+    }
+    return false;
+  }
   return true;
 }
 
@@ -235,7 +269,7 @@ bool ClosedLoopKinematicsPlugin::solveIK(
 
   // Stage 1: Serial-chain pose IK via robot_model::inverseKinematics.
   auto [q_ee, ee_mask, ik_ok] = robot_model::inverseKinematics(
-    *clk_model_, tip_frames_[0], target_pose, &q, ik_tol_, max_ik_iterations_, ik_damping_);
+    *clk_model_, tip_link_, target_pose, &q, ik_tol_, max_ik_iterations_, ik_damping_);
   if (!ik_ok) {
     error_code.val = moveit_msgs::msg::MoveItErrorCodes::NO_IK_SOLUTION;
     return false;
