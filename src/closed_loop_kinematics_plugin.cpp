@@ -46,8 +46,9 @@ bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
       return false;
     }
     base_frame_id_ = pin_model.getFrameId(base_frame_);
-    group_mask_ = clk_model_->getJoints().getMask(joint_names_);
-    F_group_ = robot_model::maskToFilterMatrix(group_mask_);
+    const auto* jmg = robot_model_->getJointModelGroup(group_name_);
+    F_group_ = robot_model::maskToFilterMatrix(clk_model_->getJoints().getMask(joint_names_));
+    group_mask_ = clk_model_->getJoints().getMask(getNonPassiveJointNames(*jmg, pin_model));
   } catch (const std::exception& e) {
     RCLCPP_ERROR(getLogger(), "Failed to initialize robot_model: %s", e.what());
     return false;
