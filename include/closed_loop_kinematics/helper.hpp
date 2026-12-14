@@ -1,0 +1,29 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <Eigen/Dense>
+#include <geometry_msgs/msg/pose.hpp>
+#include <pinocchio/spatial/se3.hpp>
+#include <rclcpp/rclcpp.hpp>
+
+namespace clk
+{
+
+/// Convert a Pinocchio SE3 transform to a geometry_msgs::msg::Pose.
+geometry_msgs::msg::Pose se3ToPoseMsg(const pinocchio::SE3& se3);
+
+/// Convert a geometry_msgs::msg::Pose to a Pinocchio SE3 transform.
+pinocchio::SE3 poseMsgToSe3(const geometry_msgs::msg::Pose& pose);
+
+/// Write a std::vector into q using its filter matrix F: q += F^T * (v - F * q).
+void writeMasked(Eigen::VectorXd& q, const Eigen::MatrixXd& F, const std::vector<double>& vals);
+
+/// Read entries selected by filter matrix F into a std::vector.
+std::vector<double> readMasked(const Eigen::VectorXd& q, const Eigen::MatrixXd& F);
+
+/// Fetch /robot_description from topic when the node lacks the parameter.
+std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node);
+
+}  // namespace clk

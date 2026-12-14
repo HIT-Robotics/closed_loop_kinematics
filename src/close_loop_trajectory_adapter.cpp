@@ -1,4 +1,5 @@
 #include "closed_loop_kinematics/close_loop_trajectory_adapter.hpp"
+#include "closed_loop_kinematics/helper.hpp"
 
 #include <Eigen/Dense>
 #include <moveit/robot_state/conversions.hpp>
@@ -11,16 +12,6 @@ namespace clk
 namespace
 {
 rclcpp::Logger getLogger() { return rclcpp::get_logger("close_loop_trajectory_adapter"); }
-
-template <typename T>
-void getParam(
-  const rclcpp::Node::SharedPtr& node, const std::string& name, T& out, const T& fallback)
-{
-  if (!node->has_parameter(name)) {
-    node->declare_parameter(name, fallback);
-  }
-  node->get_parameter(name, out);
-}
 }  // namespace
 
 void CloseLoopTrajectoryAdapter::initialize(
@@ -28,15 +19,15 @@ void CloseLoopTrajectoryAdapter::initialize(
   const std::string& parameter_namespace)
 {
   const std::string ns = parameter_namespace.empty() ? "" : parameter_namespace + ".";
-  getParam(node, ns + "constraint_tolerance", constraint_tol_, 1e-5);
-  getParam(node, ns + "lm_damping", lm_damping_, 1e-6);
-  getParam(node, ns + "max_lm_iterations", max_lm_iterations_, 100);
+  node->get_parameter_or(ns + "constraint_tolerance", constraint_tol_, 1e-5);
+  node->get_parameter_or(ns + "lm_damping", lm_damping_, 1e-6);
+  node->get_parameter_or(ns + "max_lm_iterations", max_lm_iterations_, 100);
 
   display_pub_ = node->create_publisher<moveit_msgs::msg::DisplayTrajectory>(
     "/display_planned_path", 10);
 
   std::string urdf_xml;
-  getParam(node, "robot_description", urdf_xml, std::string(""));
+  node->get_parameter_or("robot_description", urdf_xml, std::string(""));
   if (urdf_xml.empty()) {
     RCLCPP_ERROR(getLogger(), "Parameter 'robot_description' is empty; loop closure disabled");
     return;
