@@ -53,4 +53,21 @@ std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node)
   return {};
 }
 
+std::vector<std::string> getNonPassiveJointNames(
+  const moveit::core::JointModelGroup& jmg, const pinocchio::Model& pin_model)
+{
+  std::vector<std::string> names;
+  const auto& active_joint_models = jmg.getActiveJointModels();
+  names.reserve(active_joint_models.size());
+  for (const auto* jm : active_joint_models) {
+    if (!jm->isPassive() && pin_model.existJointName(jm->getName())) {
+      const auto jid = pin_model.getJointId(jm->getName());
+      if (pin_model.joints[jid].nv() == 1) {
+        names.push_back(jm->getName());
+      }
+    }
+  }
+  return names;
+}
+
 }  // namespace clk

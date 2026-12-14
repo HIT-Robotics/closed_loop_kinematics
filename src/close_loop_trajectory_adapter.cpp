@@ -65,17 +65,7 @@ void CloseLoopTrajectoryAdapter::adapt(
   if (!jmg) {
     return;
   }
-  std::vector<std::string> fixed_joints;
-  const auto& active_joint_models = jmg->getActiveJointModels();
-  fixed_joints.reserve(active_joint_models.size());
-  for (const auto* jm : active_joint_models) {
-    if (!jm->isPassive() && pin_model.existJointName(jm->getName())) {
-      const auto jid = pin_model.getJointId(jm->getName());
-      if (pin_model.joints[jid].nv() == 1) {
-        fixed_joints.push_back(jm->getName());
-      }
-    }
-  }
+  const std::vector<std::string> fixed_joints = getNonPassiveJointNames(*jmg, pin_model);
   const Eigen::VectorXi group_mask = clk_model_->getJoints().getMask(fixed_joints);
 
   Eigen::VectorXd q = nominal_state_;

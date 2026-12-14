@@ -5,6 +5,8 @@
 
 #include <Eigen/Dense>
 #include <geometry_msgs/msg/pose.hpp>
+#include <moveit/robot_model/joint_model_group.hpp>
+#include <pinocchio/multibody/model.hpp>
 #include <pinocchio/spatial/se3.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -25,5 +27,9 @@ std::vector<double> readMasked(const Eigen::VectorXd& q, const Eigen::MatrixXd& 
 
 /// Fetch /robot_description from topic when the node lacks the parameter.
 std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node);
+
+/// Return names of non-passive 1-DoF joints in jmg that exist in pin_model.
+std::vector<std::string> getNonPassiveJointNames(
+  const moveit::core::JointModelGroup& jmg, const pinocchio::Model& pin_model);
 
 }  // namespace clk
