@@ -16,6 +16,24 @@ namespace
 rclcpp::Logger getLogger() { return rclcpp::get_logger("closed_loop_kinematics"); }
 }  // namespace
 
+void ClosedLoopKinematicsPlugin::resolveTipLink(const rclcpp::Node::SharedPtr& node)
+{
+  std::string default_tip;
+  if (robot_model_->getSRDF()) {
+    for (const auto& ee : robot_model_->getSRDF()->getEndEffectors()) {
+      if (ee.parent_group_ == group_name_ && !ee.parent_link_.empty()) {
+        default_tip = ee.parent_link_;
+        break;
+      }
+    }
+  }
+  if (default_tip.empty()) {
+    default_tip = "tool0";
+  }
+  node->get_parameter_or("tip_link", tip_link_, default_tip);
+  tip_frames_ = {tip_link_};
+}
+
 bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
 {
   try {
@@ -59,21 +77,7 @@ bool ClosedLoopKinematicsPlugin::initialize(
   }
   joint_names_ = jmg->getActiveJointModelNames();
   link_names_ = jmg->getLinkModelNames();
-
-  std::string default_tip;
-  if (robot_model_->getSRDF()) {
-    for (const auto& ee : robot_model_->getSRDF()->getEndEffectors()) {
-      if (ee.parent_group_ == group_name_ && !ee.parent_link_.empty()) {
-        default_tip = ee.parent_link_;
-        break;
-      }
-    }
-  }
-  if (default_tip.empty()) {
-    default_tip = "tool0";
-  }
-  node->get_parameter_or("tip_link", tip_link_, default_tip);
-  tip_frames_ = {tip_link_};
+  resolveTipLink(node);
 
   // Read raw robot_description XML so ARDF <constraint> tags are preserved.
   std::string urdf_xml;
