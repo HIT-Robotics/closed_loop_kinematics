@@ -1,4 +1,5 @@
 #include "closed_loop_kinematics/close_loop_trajectory_adapter.hpp"
+#include "closed_loop_kinematics/helper.hpp"
 
 #include <Eigen/Dense>
 #include <moveit/robot_state/conversions.hpp>
@@ -11,16 +12,6 @@ namespace clk
 namespace
 {
 rclcpp::Logger getLogger() { return rclcpp::get_logger("close_loop_trajectory_adapter"); }
-
-template <typename T>
-void getParam(
-  const rclcpp::Node::SharedPtr& node, const std::string& name, T& out, const T& fallback)
-{
-  if (!node->has_parameter(name)) {
-    node->declare_parameter(name, fallback);
-  }
-  node->get_parameter(name, out);
-}
 }  // namespace
 
 void CloseLoopTrajectoryAdapter::initialize(
@@ -36,7 +27,7 @@ void CloseLoopTrajectoryAdapter::initialize(
     "/display_planned_path", 10);
 
   std::string urdf_xml;
-  getParam(node, "robot_description", urdf_xml, std::string(""));
+  node->get_parameter_or("robot_description", urdf_xml, std::string(""));
   if (urdf_xml.empty()) {
     RCLCPP_ERROR(getLogger(), "Parameter 'robot_description' is empty; loop closure disabled");
     return;
@@ -74,17 +65,7 @@ void CloseLoopTrajectoryAdapter::adapt(
   if (!jmg) {
     return;
   }
-  std::vector<std::string> fixed_joints;
-  const auto& active_joint_models = jmg->getActiveJointModels();
-  fixed_joints.reserve(active_joint_models.size());
-  for (const auto* jm : active_joint_models) {
-    if (!jm->isPassive() && pin_model.existJointName(jm->getName())) {
-      const auto jid = pin_model.getJointId(jm->getName());
-      if (pin_model.joints[jid].nv() == 1) {
-        fixed_joints.push_back(jm->getName());
-      }
-    }
-  }
+  const std::vector<std::string> fixed_joints = getNonPassiveJointNames(*jmg, pin_model);
   const Eigen::VectorXi group_mask = clk_model_->getJoints().getMask(fixed_joints);
 
   Eigen::VectorXd q = nominal_state_;

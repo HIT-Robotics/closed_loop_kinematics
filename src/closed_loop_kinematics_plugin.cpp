@@ -1,13 +1,12 @@
 #include "closed_loop_kinematics/closed_loop_kinematics_plugin.hpp"
+#include "closed_loop_kinematics/helper.hpp"
 
-#include <chrono>
 #include <cmath>
 
 #include <pinocchio/math/rpy.hpp>
 #include <pluginlib/class_list_macros.hpp>
 #include <robot_model/kinematics/levenberg_marquardt.hpp>
 #include <robot_model/kinematics/serial_chain_kinematics.hpp>
-#include <std_msgs/msg/string.hpp>
 
 namespace clk
 {
@@ -15,77 +14,25 @@ namespace clk
 namespace
 {
 rclcpp::Logger getLogger() { return rclcpp::get_logger("closed_loop_kinematics"); }
+}  // namespace
 
-// Write a std::vector into q using its filter matrix F: q += F^T * (v - F * q).
-void writeMasked(Eigen::VectorXd& q, const Eigen::MatrixXd& F, const std::vector<double>& vals)
+void ClosedLoopKinematicsPlugin::resolveTipLink(const rclcpp::Node::SharedPtr& node)
 {
-  const Eigen::Map<const Eigen::VectorXd> v(vals.data(), static_cast<Eigen::Index>(vals.size()));
-  q += F.transpose() * (v - F * q);
-}
-
-// Read entries selected by filter matrix F into a std::vector.
-std::vector<double> readMasked(const Eigen::VectorXd& q, const Eigen::MatrixXd& F)
-{
-  const Eigen::VectorXd v = F * q;
-  return std::vector<double>(v.data(), v.data() + v.size());
-}
-
-// Declare (if needed) and read a ROS parameter with a fallback default.
-template <typename T>
-void getParam(
-  const rclcpp::Node::SharedPtr& node, const std::string& name, T& out, const T& fallback)
-{
-  if (!node->has_parameter(name)) {
-    node->declare_parameter(name, fallback);
-  }
-  node->get_parameter(name, out);
-}
-
-// Fetch /robot_description from robot_state_publisher when the plugin's node lacks the parameter
-// (e.g. RViz's internal MotionPlanning node). Uses WaitSet to avoid executor conflicts.
-std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node)
-{
-  auto sub = node->create_subscription<std_msgs::msg::String>(
-    "/robot_description", rclcpp::QoS(1).transient_local(),
-    [](const std_msgs::msg::String::SharedPtr) {});
-  rclcpp::WaitSet wait_set;
-  wait_set.add_subscription(sub);
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-  while (std::chrono::steady_clock::now() < deadline) {
-    if (wait_set.wait(std::chrono::milliseconds(100)).kind() == rclcpp::WaitResultKind::Ready) {
-      std_msgs::msg::String msg;
-      rclcpp::MessageInfo info;
-      if (sub->take(msg, info) && !msg.data.empty()) {
-        return msg.data;
+  std::string default_tip;
+  if (robot_model_->getSRDF()) {
+    for (const auto& ee : robot_model_->getSRDF()->getEndEffectors()) {
+      if (ee.parent_group_ == group_name_ && !ee.parent_link_.empty()) {
+        default_tip = ee.parent_link_;
+        break;
       }
     }
   }
-  return {};
+  if (default_tip.empty()) {
+    default_tip = "tool0";
+  }
+  getParam(node, "robot_description_kinematics." + group_name_ + ".tip_link", tip_link_, default_tip);
+  tip_frames_ = {tip_link_};
 }
-
-geometry_msgs::msg::Pose se3ToPoseMsg(const pinocchio::SE3& se3)
-{
-  const Eigen::Quaterniond quat(se3.rotation());
-  geometry_msgs::msg::Pose pose;
-  pose.position.x = se3.translation().x();
-  pose.position.y = se3.translation().y();
-  pose.position.z = se3.translation().z();
-  pose.orientation.x = quat.x();
-  pose.orientation.y = quat.y();
-  pose.orientation.z = quat.z();
-  pose.orientation.w = quat.w();
-  return pose;
-}
-
-pinocchio::SE3 poseMsgToSe3(const geometry_msgs::msg::Pose& pose)
-{
-  const Eigen::Quaterniond quat(
-    pose.orientation.w, pose.orientation.x, pose.orientation.y, pose.orientation.z);
-  return pinocchio::SE3(
-    quat.normalized().toRotationMatrix(),
-    Eigen::Vector3d(pose.position.x, pose.position.y, pose.position.z));
-}
-}  // namespace
 
 bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
 {
@@ -130,25 +77,11 @@ bool ClosedLoopKinematicsPlugin::initialize(
   }
   joint_names_ = jmg->getActiveJointModelNames();
   link_names_ = jmg->getLinkModelNames();
-
-  std::string default_tip;
-  if (robot_model_->getSRDF()) {
-    for (const auto& ee : robot_model_->getSRDF()->getEndEffectors()) {
-      if (ee.parent_group_ == group_name_ && !ee.parent_link_.empty()) {
-        default_tip = ee.parent_link_;
-        break;
-      }
-    }
-  }
-  if (default_tip.empty()) {
-    default_tip = "tool0";
-  }
-  getParam(node, "tip_link", tip_link_, default_tip);
-  tip_frames_ = {tip_link_};
+  resolveTipLink(node);
 
   // Read raw robot_description XML so ARDF <constraint> tags are preserved.
   std::string urdf_xml;
-  getParam(node, "robot_description", urdf_xml, std::string(""));
+  node->get_parameter_or("robot_description", urdf_xml, std::string(""));
   if (urdf_xml.empty()) {
     urdf_xml = fetchRobotDescriptionFromTopic(node);
   }
@@ -157,12 +90,13 @@ bool ClosedLoopKinematicsPlugin::initialize(
     return false;
   }
 
-  getParam(node, "ik_tolerance", ik_tol_, 1e-5);
-  getParam(node, "ik_damping", ik_damping_, 1e-6);
-  getParam(node, "max_ik_iterations", max_ik_iterations_, 100);
-  getParam(node, "constraint_tolerance", constraint_tol_, 1e-6);
-  getParam(node, "lm_damping", lm_damping_, 1e-6);
-  getParam(node, "max_lm_iterations", max_lm_iterations_, 100);
+  const std::string ns = "robot_description_kinematics." + group_name_ + ".";
+  getParam(node, ns + "ik_tolerance", ik_tol_, 1e-5);
+  getParam(node, ns + "ik_damping", ik_damping_, 1e-6);
+  getParam(node, ns + "max_ik_iterations", max_ik_iterations_, 100);
+  getParam(node, ns + "constraint_tolerance", constraint_tol_, 1e-6);
+  getParam(node, ns + "lm_damping", lm_damping_, 1e-6);
+  getParam(node, ns + "max_lm_iterations", max_lm_iterations_, 100);
 
   if (!initRobotModel(urdf_xml)) {
     return false;

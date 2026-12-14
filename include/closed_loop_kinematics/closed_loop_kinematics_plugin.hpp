@@ -117,6 +117,9 @@ public:
     std::string* error_text_out = nullptr) const override;
 
 private:
+  /// Resolve tip_link_ and tip_frames_ from SRDF end_effector or tip_link parameter.
+  void resolveTipLink(const rclcpp::Node::SharedPtr& node);
+
   /// Build robot_model::RobotModel, group filter matrix, and nominal closed-loop seed.
   bool initRobotModel(const std::string& urdf_xml);
 
