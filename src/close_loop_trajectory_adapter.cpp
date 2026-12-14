@@ -19,9 +19,9 @@ void CloseLoopTrajectoryAdapter::initialize(
   const std::string& parameter_namespace)
 {
   const std::string ns = parameter_namespace.empty() ? "" : parameter_namespace + ".";
-  node->get_parameter_or(ns + "constraint_tolerance", constraint_tol_, 1e-5);
-  node->get_parameter_or(ns + "lm_damping", lm_damping_, 1e-6);
-  node->get_parameter_or(ns + "max_lm_iterations", max_lm_iterations_, 100);
+  getParam(node, ns + "constraint_tolerance", constraint_tol_, 1e-5);
+  getParam(node, ns + "lm_damping", lm_damping_, 1e-6);
+  getParam(node, ns + "max_lm_iterations", max_lm_iterations_, 100);
 
   display_pub_ = node->create_publisher<moveit_msgs::msg::DisplayTrajectory>(
     "/display_planned_path", 10);

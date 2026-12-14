@@ -32,4 +32,15 @@ std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node);
 std::vector<std::string> getNonPassiveJointNames(
   const moveit::core::JointModelGroup& jmg, const pinocchio::Model& pin_model);
 
+/// Declare (if needed) and read a ROS parameter with a fallback default.
+template <typename T>
+void getParam(
+  const rclcpp::Node::SharedPtr& node, const std::string& name, T& out, const T& fallback)
+{
+  if (!node->has_parameter(name)) {
+    node->declare_parameter(name, fallback);
+  }
+  node->get_parameter(name, out);
+}
+
 }  // namespace clk

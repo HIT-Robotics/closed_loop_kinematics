@@ -30,7 +30,7 @@ void ClosedLoopKinematicsPlugin::resolveTipLink(const rclcpp::Node::SharedPtr& n
   if (default_tip.empty()) {
     default_tip = "tool0";
   }
-  node->get_parameter_or("tip_link", tip_link_, default_tip);
+  getParam(node, "robot_description_kinematics." + group_name_ + ".tip_link", tip_link_, default_tip);
   tip_frames_ = {tip_link_};
 }
 
@@ -90,12 +90,13 @@ bool ClosedLoopKinematicsPlugin::initialize(
     return false;
   }
 
-  node->get_parameter_or("ik_tolerance", ik_tol_, 1e-5);
-  node->get_parameter_or("ik_damping", ik_damping_, 1e-6);
-  node->get_parameter_or("max_ik_iterations", max_ik_iterations_, 100);
-  node->get_parameter_or("constraint_tolerance", constraint_tol_, 1e-6);
-  node->get_parameter_or("lm_damping", lm_damping_, 1e-6);
-  node->get_parameter_or("max_lm_iterations", max_lm_iterations_, 100);
+  const std::string ns = "robot_description_kinematics." + group_name_ + ".";
+  getParam(node, ns + "ik_tolerance", ik_tol_, 1e-5);
+  getParam(node, ns + "ik_damping", ik_damping_, 1e-6);
+  getParam(node, ns + "max_ik_iterations", max_ik_iterations_, 100);
+  getParam(node, ns + "constraint_tolerance", constraint_tol_, 1e-6);
+  getParam(node, ns + "lm_damping", lm_damping_, 1e-6);
+  getParam(node, ns + "max_lm_iterations", max_lm_iterations_, 100);
 
   if (!initRobotModel(urdf_xml)) {
     return false;
