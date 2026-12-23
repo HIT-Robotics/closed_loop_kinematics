@@ -72,6 +72,17 @@ void CloseLoopTrajectoryAdapter::adapt(
   for (std::size_t wp_idx = 0; wp_idx < traj->getWayPointCount(); ++wp_idx) {
     moveit::core::RobotState& wp = *traj->getWayPointPtr(wp_idx);
 
+    if (wp_idx == 0) {
+      // Seed all joints (including passive and virtual tool joints) from the
+      // start waypoint so LM stays on the current configuration branch.
+      for (std::size_t j = 1; j < pin_names.size(); ++j) {
+        const std::string& jname = pin_names[j];
+        if (pin_model.joints[j].nv() == 1 && wp.getRobotModel()->hasJointModel(jname)) {
+          q(pin_model.joints[j].idx_v()) = wp.getVariablePosition(jname);
+        }
+      }
+    }
+
     for (const auto& jname : fixed_joints) {
       const auto jid = pin_model.getJointId(jname);
       q(pin_model.joints[jid].idx_v()) = wp.getVariablePosition(jname);
