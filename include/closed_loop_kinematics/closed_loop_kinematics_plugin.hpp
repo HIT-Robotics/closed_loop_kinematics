@@ -33,7 +33,6 @@ namespace clk
 /**
  * @brief MoveIt 2 KinematicsBase plugin for closed-loop robots.
  *
- * Uses KDLKinematicsPlugin for Stage 1 open-chain EE pose IK and
  * Uses robot_model::inverseKinematics for Stage 1 serial-chain pose IK and
  * robot_model::solveConstraints for Stage 2 loop closure and limit checks.
  */
@@ -43,7 +42,6 @@ public:
   ClosedLoopKinematicsPlugin() = default;
   ~ClosedLoopKinematicsPlugin() override = default;
 
-  /// Initialize KDLKinematicsPlugin, robot_model::RobotModel, and solver parameters.
   /// Initialize robot_model::RobotModel, joint masks, and solver parameters.
   bool initialize(
     const rclcpp::Node::SharedPtr& node,
@@ -101,7 +99,6 @@ public:
     moveit_msgs::msg::MoveItErrorCodes& error_code,
     const kinematics::KinematicsQueryOptions& options = kinematics::KinematicsQueryOptions()) const override;
 
-  /// Compute FK for @p link_names (directly via KDL for EE groups, or after LM closure).
   /// Compute FK for @p link_names after closing all loop constraints.
   bool getPositionFK(
     const std::vector<std::string>& link_names,
