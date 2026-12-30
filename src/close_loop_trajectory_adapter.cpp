@@ -29,7 +29,12 @@ void CloseLoopTrajectoryAdapter::initialize(
   std::string urdf_xml;
   node->get_parameter_or("robot_description", urdf_xml, std::string(""));
   if (urdf_xml.empty()) {
-    RCLCPP_ERROR(getLogger(), "Parameter 'robot_description' is empty; loop closure disabled");
+    urdf_xml = fetchRobotDescriptionFromTopic(node);
+  }
+  if (urdf_xml.empty()) {
+    RCLCPP_ERROR(
+      getLogger(),
+      "robot_description is empty (neither parameter nor /robot_description topic); loop closure disabled");
     return;
   }
 

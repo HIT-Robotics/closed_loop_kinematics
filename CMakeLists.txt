@@ -13,7 +13,6 @@ find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(urdfdom REQUIRED)
 if(NOT TARGET urdfdom::urdfdom_model_state)
-  # Workspace urdfdom fork (3.x) omits urdfdom_model_state required by Jazzy's moveit_core.
   find_library(SYSTEM_URDFDOM_MODEL_STATE urdfdom_model_state)
   if(SYSTEM_URDFDOM_MODEL_STATE)
     add_library(urdfdom::urdfdom_model_state SHARED IMPORTED)
