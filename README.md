@@ -9,7 +9,7 @@ MoveIt 2 plugins for closed-loop (parallel) robots defined with ARDF `<constrain
 
 Standard MoveIt kinematics plugins (such as `KDLKinematicsPlugin`) assume an open serial kinematic chain and cannot evaluate loop-closure constraints or passive joint limits. `closed_loop_kinematics` bridges MoveIt 2 and `robot_model` by:
 
-1. Reading the raw `robot_description` XML parameter directly so `<constraint>` tags are preserved.
+1. Reading the raw `robot_description` XML from the node parameter (falling back to the transient-local `/robot_description` topic) so `<constraint>` tags are preserved.
 2. **Forward Kinematics (`getPositionFK`):** Evaluates the closed-loop pose of the mechanism.
 3. **Inverse Kinematics (`getPositionIK` / `searchPositionIK`):**
    - **Stage 1:** Serial-chain pose IK to the group's tip link using `robot_model::inverseKinematics` (which also returns the chain's `ee_mask`).
@@ -67,8 +67,13 @@ The intended setup puts **all joints of the parallel mechanism** in a single non
    ```yaml
    robot:
      kinematics_solver: clk/ClosedLoopKinematicsPlugin
-     kinematics_solver_search_resolution: 0.005
-     kinematics_solver_timeout: 0.05
+     ik_tolerance: 1.0e-5
+     ik_damping: 1.0e-6
+     max_ik_iterations: 100
+     constraint_tolerance: 1.0e-6
+     lm_damping: 1.0e-6
+     max_lm_iterations: 100
+     tip_link: tool0
    ```
 
 4. **Planning Pipeline (`config/ompl_planning.yaml`):**
