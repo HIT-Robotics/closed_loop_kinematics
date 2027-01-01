@@ -83,6 +83,9 @@ The intended setup puts **all joints of the parallel mechanism** in a single non
      - default_planning_response_adapters/AddTimeOptimalParameterization
      - clk/CloseLoopTrajectoryAdapter
      - default_planning_response_adapters/ValidateSolution
+   constraint_tolerance: 1.0e-5
+   lm_damping: 1.0e-6
+   max_lm_iterations: 20
    ```
 
 5. **Joint Limits & Controllers:**
@@ -102,6 +105,8 @@ These parameters can be set on the node (e.g. `move_group` / `rviz2`) to tune so
 | `constraint_tolerance` | `1e-6` | Loop-closure residual tolerance passed to `solveConstraints`. |
 | `lm_damping` | `1e-6` | Initial damping passed to `solveConstraints`. |
 | `max_lm_iterations` | `100` | Maximum Levenberg–Marquardt iterations for loop closure. |
+
+`CloseLoopTrajectoryAdapter` reads the same `constraint_tolerance` (default `1e-5`), `lm_damping` (default `1e-6`), and `max_lm_iterations` (default `100`) parameters from the planning pipeline namespace (e.g. `ompl_planning.yaml`).
 
 ## Scope & Limitations
 
