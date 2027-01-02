@@ -41,10 +41,8 @@ void CloseLoopTrajectoryAdapter::initialize(
 
   try {
     clk_model_ = std::make_unique<robot_model::RobotModel>(urdf_xml, true);
-    auto [valid_state, ok] = robot_model::calcValidMotionState(
-      *clk_model_, robot_model::RobotConfiguration::LOWER,
-      constraint_tol_, max_init_iterations_);
-    nominal_state_ = ok ? valid_state : clk_model_->neutralMotionConfiguration();
+    nominal_state_ = computeInitialClosedLoopState(
+      node, *clk_model_, constraint_tol_, max_init_iterations_, lm_damping_);
   } catch (const std::exception& e) {
     RCLCPP_ERROR(getLogger(), "Failed to initialize robot_model: %s", e.what());
     clk_model_.reset();

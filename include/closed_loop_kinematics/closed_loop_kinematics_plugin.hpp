@@ -117,7 +117,7 @@ private:
   /// Resolve tip_link_ and tip_frames_ from SRDF end_effector or tip_link parameter.
   void resolveTipLink(const rclcpp::Node::SharedPtr& node);
 
-  /// Build robot_model::RobotModel, group filter matrix, and nominal closed-loop seed.
+  /// Build robot_model::RobotModel and group filter matrix.
   bool initRobotModel(const std::string& urdf_xml);
 
   /// Shared two-stage IK implementation for all getPositionIK / searchPositionIK overloads.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -9,6 +10,7 @@
 #include <pinocchio/multibody/model.hpp>
 #include <pinocchio/spatial/se3.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <robot_model/model/robot_model.hpp>
 
 namespace clk
 {
@@ -31,6 +33,19 @@ std::string fetchRobotDescriptionFromTopic(const rclcpp::Node::SharedPtr& node);
 /// Return names of non-passive 1-DoF joints in jmg that exist in pin_model.
 std::vector<std::string> getNonPassiveJointNames(
   const moveit::core::JointModelGroup& jmg, const pinocchio::Model& pin_model);
+
+/// Read all double/integer node parameters under "<prefix>." into a map keyed by suffix name.
+std::unordered_map<std::string, double> getParams(
+  const rclcpp::Node::SharedPtr& node, const std::string& prefix);
+
+/// Compute a valid closed-loop initial state from optional closed_loop_seed.* node parameters,
+/// falling back to neutralMotionConfiguration() when none are provided.
+Eigen::VectorXd computeInitialClosedLoopState(
+  const rclcpp::Node::SharedPtr& node,
+  robot_model::RobotModel& clk_model,
+  double tol,
+  int max_init_iterations,
+  double damping);
 
 /// Declare (if needed) and read a ROS parameter with a fallback default.
 template <typename T>

@@ -54,11 +54,6 @@ bool ClosedLoopKinematicsPlugin::initRobotModel(const std::string& urdf_xml)
     return false;
   }
 
-  // Compute a valid closed-loop seed for passive joints during FK/IK.
-  auto [valid_state, ok] = robot_model::calcValidMotionState(
-    *clk_model_, robot_model::RobotConfiguration::LOWER,
-    constraint_tol_, max_init_iterations_);
-  nominal_state_ = ok ? valid_state : clk_model_->neutralMotionConfiguration();
   return true;
 }
 
@@ -103,6 +98,10 @@ bool ClosedLoopKinematicsPlugin::initialize(
   if (!initRobotModel(urdf_xml)) {
     return false;
   }
+
+  // Compute a valid closed-loop seed for passive joints during FK/IK.
+  nominal_state_ = computeInitialClosedLoopState(
+    node, *clk_model_, constraint_tol_, max_init_iterations_, lm_damping_);
 
   initialized_ = true;
   return true;
