@@ -22,6 +22,7 @@ void CloseLoopTrajectoryAdapter::initialize(
   getParam(node, ns + "constraint_tolerance", constraint_tol_, 1e-5);
   getParam(node, ns + "lm_damping", lm_damping_, 1e-6);
   getParam(node, ns + "max_lm_iterations", max_lm_iterations_, 100);
+  getParam(node, ns + "max_init_iterations", max_init_iterations_, 50);
 
   display_pub_ = node->create_publisher<moveit_msgs::msg::DisplayTrajectory>(
     "/display_planned_path", 10);
@@ -42,7 +43,7 @@ void CloseLoopTrajectoryAdapter::initialize(
     clk_model_ = std::make_unique<robot_model::RobotModel>(urdf_xml, true);
     auto [valid_state, ok] = robot_model::calcValidMotionState(
       *clk_model_, robot_model::RobotConfiguration::LOWER,
-      constraint_tol_, max_lm_iterations_);
+      constraint_tol_, max_init_iterations_);
     nominal_state_ = ok ? valid_state : clk_model_->neutralMotionConfiguration();
   } catch (const std::exception& e) {
     RCLCPP_ERROR(getLogger(), "Failed to initialize robot_model: %s", e.what());

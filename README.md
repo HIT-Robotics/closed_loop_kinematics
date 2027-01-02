@@ -105,8 +105,9 @@ These parameters can be set on the node (e.g. `move_group` / `rviz2`) to tune so
 | `constraint_tolerance` | `1e-6` | Loop-closure residual tolerance passed to `solveConstraints`. |
 | `lm_damping` | `1e-6` | Initial damping passed to `solveConstraints`. |
 | `max_lm_iterations` | `100` | Maximum Levenberg–Marquardt iterations for loop closure. |
+| `max_init_iterations` | `50` | Maximum iterations for computing the initial closed-loop seed via `calcValidMotionState`. |
 
-`CloseLoopTrajectoryAdapter` reads the same `constraint_tolerance` (default `1e-5`), `lm_damping` (default `1e-6`), and `max_lm_iterations` (default `100`) parameters from the planning pipeline namespace (e.g. `ompl_planning.yaml`).
+`CloseLoopTrajectoryAdapter` reads the same `constraint_tolerance` (default `1e-5`), `lm_damping` (default `1e-6`), `max_lm_iterations` (default `100`), and `max_init_iterations` (default `50`) parameters from the planning pipeline namespace (e.g. `ompl_planning.yaml`).
 
 ## Scope & Limitations
 

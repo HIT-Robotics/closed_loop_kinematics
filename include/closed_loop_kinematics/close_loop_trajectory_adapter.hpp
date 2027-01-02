@@ -47,6 +47,7 @@ private:
   double constraint_tol_ = 1e-5;
   double lm_damping_ = 1e-6;
   int max_lm_iterations_ = 100;
+  int max_init_iterations_ = 50;
 
   mutable std::mutex model_mutex_;
   mutable std::unique_ptr<robot_model::RobotModel> clk_model_;

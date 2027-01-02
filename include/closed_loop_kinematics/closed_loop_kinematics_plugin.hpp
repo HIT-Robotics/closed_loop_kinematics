@@ -147,6 +147,7 @@ private:
   double constraint_tol_ = 1e-6;
   double lm_damping_ = 1e-6;
   int max_lm_iterations_ = 100;
+  int max_init_iterations_ = 50;
 
   /// Guards clk_model_ because KinematicsBase methods are const and may run concurrently.
   mutable std::mutex model_mutex_;
