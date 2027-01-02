@@ -109,6 +109,8 @@ These parameters can be set on the node (e.g. `move_group` / `rviz2`) to tune so
 
 `CloseLoopTrajectoryAdapter` reads the same `constraint_tolerance` (default `1e-5`), `lm_damping` (default `1e-6`), `max_lm_iterations` (default `100`), and `max_init_iterations` (default `50`) parameters from the planning pipeline namespace (e.g. `ompl_planning.yaml`).
 
+Both plugins also read optional `closed_loop_seed.<joint_name>` parameters on the node (e.g. from `config/closed_loop_seed.yaml`) to select the initial closed-loop branch before calling `calcValidMotionState`. If none are set, they fall back to `neutralMotionConfiguration()`.
+
 ## Scope & Limitations
 
 - Rejects serial `<chain>` planning groups (`JointModelGroup::isChain()`); expects a non-chain group of 1-DoF joints and an SRDF `<end_effector>` (or `tip_link` parameter).
